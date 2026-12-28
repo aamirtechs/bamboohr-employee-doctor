@@ -1,0 +1,1889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BambooHR Employee Doctor - AamirTechs</title>
+<style>
+:root{--navy:#0b1f3a;--gold:#d4a72c;--bg:#f6f8fb;--ink:#1c2733;--muted:#5b6b7c;--line:#d9e1ea}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--navy);color:#fff;padding:28px 20px;border-bottom:4px solid var(--gold)}
+header .wrap{max-width:880px;margin:0 auto}
+header h1{margin:0 0 6px;font-size:1.6rem}
+header p{margin:0;color:#c8d4e4}
+main{max-width:880px;margin:24px auto;padding:0 20px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(11,31,58,.08)}
+label{display:block;font-weight:600;margin:14px 0 6px}
+.card>label:first-child{margin-top:0}
+textarea{width:100%;min-height:180px;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85rem}
+input[type=text],input[type=number],select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:.95rem;width:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:4px}
+.grid label{margin:0 0 6px}
+.checks{display:flex;flex-wrap:wrap;gap:16px;margin-top:10px}
+.checks label{margin:0;font-weight:400}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+button{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:.95rem;cursor:pointer}
+button.alt{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+button.gold{background:var(--gold);color:#0b1f3a;font-weight:600}
+pre{background:#0b1f3a;color:#eef3f9;border-radius:8px;padding:16px;overflow-x:auto;white-space:pre-wrap;word-break:break-word;min-height:60px;font-size:.85rem}
+footer{max-width:880px;margin:0 auto 32px;padding:0 20px;color:var(--muted);font-size:.9rem}
+footer a{color:var(--navy)}
+.hint{color:var(--muted);font-size:.85rem;margin-top:6px;font-weight:400}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>BambooHR Employee Doctor</h1><p>Audit a BambooHR employee CSV export offline: duplicate employee numbers and work emails, terminated staff still marked active, dangling and cyclic reporting lines, and missing department, title, location, or email.</p></div></header>
+<main><div class="card">
+<label for="file">Input CSV file</label>
+<input type="file" id="file" accept=".csv,text/csv">
+<label for="input">Or paste or drop the BambooHR employee CSV export</label>
+<textarea id="input" spellcheck="false" placeholder="Paste a BambooHR employee CSV export here, drop a CSV file on this box, or load the sample."></textarea>
+<label>Options</label>
+<div class="grid">
+<div><label for="opt-format">Output <span class="hint">(--format)</span></label><select id="opt-format"><option value="text">Text</option><option value="json">JSON</option><option value="csv">CSV</option></select></div>
+<div><label for="opt-as-of">As of <span class="hint">(--as-of)</span></label><input type="text" id="opt-as-of" placeholder="YYYY-MM-DD"></div>
+<div><label for="opt-fail-on">Fail on <span class="hint">(--fail-on)</span></label><select id="opt-fail-on"><option value="error">Error</option><option value="warning">Warning</option><option value="never">Never</option></select></div>
+<div><label for="opt-max">Max examples <span class="hint">(--max-examples)</span></label><input type="number" id="opt-max" step="1" value="5"></div>
+</div>
+<div class="checks">
+<label><input type="checkbox" id="opt-json"> JSON (--json)</label>
+<label><input type="checkbox" id="opt-check"> Check (--check)</label>
+<label><input type="checkbox" id="opt-strict"> Strict (--strict)</label>
+<label><input type="checkbox" id="opt-verbose"> Verbose (--verbose)</label>
+</div>
+<div class="row"><button class="gold" id="run" type="button">Run check</button><button class="alt" id="sample" type="button">Load sample</button><button class="alt" id="download" type="button">Download report</button><button class="alt" id="download-cleanup" type="button">Download cleanup list</button></div>
+<p class="hint">The report matches the CLI output exactly. In the CLI, --json is a shortcut for --format json, while --check, --strict and --fail-on only set the exit code, so they never change the printed report. The CLI writes the cleanup list to a file with --cleanup-out and prints only the report, so the cleanup list button downloads that same CSV. An empty option field means the CLI default, and an empty as-of date means today. The sample loads with --as-of 2026-12-28 so its numbers match the README.</p>
+<label for="out">Report</label>
+<pre id="out">Your report will appear here.</pre>
+</div></main>
+<footer>
+<p>Built by AamirTechs. <a href="https://aamirtechs.github.io/">All tools</a> | <a href="https://github.com/aamirtechs/bamboohr-employee-doctor">Source</a></p>
+<p>Privacy: this tool runs 100% in your browser, nothing is uploaded. Employee data never leaves this page.</p>
+</footer>
+<script id="core">
+// Pure logic port of bamboohr_employee_doctor.py. No DOM access
+// in this block.
+var PY_WS_CLASS = "\\t\\n\\v\\f\\r \\x1c-\\x1f\\x85\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+var PY_STRIP_RE = new RegExp("^[" + PY_WS_CLASS + "]+|[" + PY_WS_CLASS + "]+$", "g");
+var PY_WS_RUN_RE = new RegExp("[" + PY_WS_CLASS + "]+", "g");
+function pyStrip(s) { return String(s).replace(PY_STRIP_RE, ""); }
+function pySplitWs(s) {
+  return String(s).split(PY_WS_RUN_RE).filter(function (p) { return p !== ""; });
+}
+function cpLen(s) { return Array.from(String(s)).length; }
+function cpSlice(s, n) { return Array.from(String(s)).slice(0, n).join(""); }
+function cmpPyStr(a, b) {
+  var aa = Array.from(String(a)), bb = Array.from(String(b));
+  var n = Math.min(aa.length, bb.length);
+  for (var i = 0; i < n; i++) {
+    var ca = aa[i].codePointAt(0), cb = bb[i].codePointAt(0);
+    if (ca !== cb) return ca < cb ? -1 : 1;
+  }
+  return aa.length === bb.length ? 0 : (aa.length < bb.length ? -1 : 1);
+}
+function padRightCp(s, width) {
+  s = String(s);
+  var missing = width - cpLen(s);
+  return missing > 0 ? s + " ".repeat(missing) : s;
+}
+function padLeftCp(s, width) {
+  s = String(s);
+  var missing = width - cpLen(s);
+  return missing > 0 ? " ".repeat(missing) + s : s;
+}
+var NON_PRINTABLE_RE = /[\p{C}\p{Z}]/u;
+function hexPad(cp, w) { var h = cp.toString(16); while (h.length < w) h = "0" + h; return h; }
+function pyRepr(s) {
+  s = String(s);
+  var quote = "'";
+  if (s.indexOf("'") >= 0 && s.indexOf('"') < 0) quote = '"';
+  var out = quote;
+  for (const ch of s) {
+    var cp = ch.codePointAt(0);
+    if (ch === quote || ch === "\\") out += "\\" + ch;
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (cp === 0x20 || !NON_PRINTABLE_RE.test(ch)) out += ch;
+    else if (cp < 0x100) out += "\\x" + hexPad(cp, 2);
+    else if (cp < 0x10000) out += "\\u" + hexPad(cp, 4);
+    else out += "\\U" + hexPad(cp, 8);
+  }
+  return out + quote;
+}
+function UsageError(message) { var e = new Error(message); e.isUsageError = true; return e; }
+function pyJsonEscape(s) {
+  var out = '"';
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i), ch = s[i];
+    if (ch === '"') out += '\\"';
+    else if (ch === "\\") out += "\\\\";
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (ch === "\b") out += "\\b";
+    else if (ch === "\f") out += "\\f";
+    else if (c < 0x20 || c > 0x7e) {
+      var hex = c.toString(16);
+      while (hex.length < 4) hex = "0" + hex;
+      out += "\\u" + hex;
+    } else out += ch;
+  }
+  return out + '"';
+}
+function PyFloat(v) { return { __pyFloat: v }; }
+function pyFloatRepr(v) {
+  if (Number.isNaN(v)) return "nan";
+  if (v === Infinity) return "inf";
+  if (v === -Infinity) return "-inf";
+  if (v === 0) return Object.is(v, -0) ? "-0.0" : "0.0";
+  var sign = v < 0 ? "-" : "";
+  var expText = Math.abs(v).toExponential();
+  var ePos = expText.indexOf("e");
+  var mantissa = expText.slice(0, ePos);
+  var exp = parseInt(expText.slice(ePos + 1), 10);
+  var digits = mantissa.replace(".", "");
+  if (exp < -4 || exp >= 16) {
+    var mant = digits.charAt(0) +
+      (digits.length > 1 ? "." + digits.slice(1) : "");
+    var expDigits = String(Math.abs(exp));
+    if (expDigits.length < 2) expDigits = "0" + expDigits;
+    return sign + mant + "e" + (exp < 0 ? "-" : "+") + expDigits;
+  }
+  var intDigits = exp + 1;
+  if (intDigits <= 0)
+    return sign + "0." + "0".repeat(-intDigits) + digits;
+  if (digits.length <= intDigits)
+    return sign + digits + "0".repeat(intDigits - digits.length) + ".0";
+  return sign + digits.slice(0, intDigits) + "." + digits.slice(intDigits);
+}
+function pyJson(value, ind) {
+  var pad = " ".repeat(ind), pad2 = " ".repeat(ind + 2);
+  if (value === null || value === undefined) return "null";
+  if (value === true) return "true";
+  if (value === false) return "false";
+  if (typeof value === "object" && "__pyFloat" in value) {
+    var fv = value.__pyFloat;
+    if (Number.isNaN(fv)) return "NaN";
+    if (fv === Infinity) return "Infinity";
+    if (fv === -Infinity) return "-Infinity";
+    return pyFloatRepr(fv);
+  }
+  if (typeof value === "number" || typeof value === "bigint")
+    return String(value);
+  if (typeof value === "string") return pyJsonEscape(value);
+  if (Array.isArray(value)) {
+    if (!value.length) return "[]";
+    return "[\n" + value.map(function (item) {
+      return pad2 + pyJson(item, ind + 2);
+    }).join(",\n") + "\n" + pad + "]";
+  }
+  var keys = value instanceof Map ? Array.from(value.keys())
+                                  : Object.keys(value);
+  if (!keys.length) return "{}";
+  return "{\n" + keys.map(function (k) {
+    var v = value instanceof Map ? value.get(k) : value[k];
+    return pad2 + pyJsonEscape(k) + ": " + pyJson(v, ind + 2);
+  }).join(",\n") + "\n" + pad + "}";
+}
+
+// Datetimes keep their wall clock parts (what strftime and
+// .date() see) plus epochUs, the instant in microseconds,
+// so timezone offsets compare the way Python compares them.
+function daysFromCivil(y, m, d) {
+  var yy = m <= 2 ? y - 1 : y;
+  var era = Math.floor(yy / 400);
+  var yoe = yy - era * 400;
+  var mp = m > 2 ? m - 3 : m + 9;
+  var doy = Math.floor((153 * mp + 2) / 5) + d - 1;
+  var doe = yoe * 365 + Math.floor(yoe / 4) -
+    Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+function civilFromDays(z) {
+  var zz = z + 719468;
+  var era = Math.floor(zz / 146097);
+  var doe = zz - era * 146097;
+  var yoe = Math.floor((doe - Math.floor(doe / 1460) +
+    Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  var y = yoe + era * 400;
+  var doy = doe - (365 * yoe + Math.floor(yoe / 4) -
+    Math.floor(yoe / 100));
+  var mp = Math.floor((5 * doy + 2) / 153);
+  var d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  var m = mp < 10 ? mp + 3 : mp - 9;
+  return [m <= 2 ? y + 1 : y, m, d];
+}
+function makeDateTime(y, mo, d, h, mi, s, us, offsetUs) {
+  h = h || 0; mi = mi || 0; s = s || 0; us = us || 0;
+  offsetUs = offsetUs || 0;
+  if (y < 1 || y > 9999 || mo < 1 || mo > 12 || d < 1)
+    return null;
+  var leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  var dim = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30,
+             31, 30, 31];
+  if (d > dim[mo - 1]) return null;
+  if (h > 23 || mi > 59 || s > 59 || us > 999999) return null;
+  var days = daysFromCivil(y, mo, d);
+  return { y: y, mo: mo, d: d, h: h, mi: mi, s: s, us: us,
+           offsetUs: offsetUs,
+           days: days,
+           epochUs: (BigInt(days * 86400 + h * 3600 +
+                     mi * 60 + s) * 1000000n +
+                     BigInt(us)) - BigInt(offsetUs) };
+}
+function pad2(n) { return (n < 10 ? "0" : "") + n; }
+function padYear(y) {
+  var t = String(y);
+  while (t.length < 4) t = "0" + t;
+  return t;
+}
+function isoDay(dt) {
+  return padYear(dt.y) + "-" + pad2(dt.mo) + "-" + pad2(dt.d);
+}
+function fmtDayTime(dt) {
+  return isoDay(dt) + " " + pad2(dt.h) + ":" + pad2(dt.mi);
+}
+function diffDays(a, b) {
+  // Python timedelta.days floors toward negative infinity.
+  var diff = a.epochUs - b.epochUs;
+  var q = diff / 86400000000n;
+  if (diff % 86400000000n !== 0n && diff < 0n) q -= 1n;
+  return Number(q);
+}
+function isoCalendarDays(days) {
+  var dow = ((days + 3) % 7 + 7) % 7 + 1;
+  var thursday = days + (4 - dow);
+  var isoYear = civilFromDays(thursday)[0];
+  var jan1 = daysFromCivil(isoYear, 1, 1);
+  var week = Math.floor((thursday - jan1) / 7) + 1;
+  return [isoYear, week];
+}
+
+var MONTHS_SHORT = ["jan", "feb", "mar", "apr", "may", "jun",
+                    "jul", "aug", "sep", "oct", "nov", "dec"];
+var MONTHS_LONG = ["january", "february", "march", "april",
+                   "may", "june", "july", "august",
+                   "september", "october", "november",
+                   "december"];
+var TIMESTAMP_FORMATS = [
+  "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M",
+  "%Y-%m-%d", "%d/%b/%y %I:%M %p", "%d/%b/%Y %I:%M %p",
+  "%d/%b/%y %H:%M", "%d/%b/%Y %H:%M", "%d/%b/%y", "%d/%b/%Y",
+  "%d %b %Y %H:%M", "%d %b %Y", "%b %d %Y %I:%M %p",
+  "%b %d %Y %H:%M", "%b %d %Y", "%B %d %Y %I:%M %p",
+  "%B %d %Y", "%d %B %Y",
+  "%Y/%m/%d %H:%M", "%Y/%m/%d",
+  "%d/%m/%Y %H:%M", "%m/%d/%Y %H:%M", "%d/%m/%Y", "%m/%d/%Y",
+  "%d-%m-%Y", "%m-%d-%Y", "%d.%m.%Y", "%Y.%m.%d"
+];
+
+function parseIsoTime(rest) {
+  // Time part after the date separator, with an optional
+  // timezone offset. Returns null when it does not parse.
+  var m = /^(\d{2})(?::(\d{2})(?::(\d{2}))?|(\d{2})(\d{2})?)?(?:[.,](\d+))?(.*)$/
+    .exec(rest);
+  if (!m) return null;
+  var h = parseInt(m[1], 10);
+  var mi = m[2] !== undefined ? parseInt(m[2], 10)
+         : (m[4] !== undefined ? parseInt(m[4], 10) : 0);
+  var hasMinute = m[2] !== undefined || m[4] !== undefined;
+  var s = m[3] !== undefined ? parseInt(m[3], 10)
+        : (m[5] !== undefined ? parseInt(m[5], 10) : 0);
+  var hasSecond = m[3] !== undefined || m[5] !== undefined;
+  var us = 0;
+  if (m[6] !== undefined) {
+    var frac = m[6];
+    if (hasSecond) {
+      us = parseInt((frac + "000000").slice(0, 6), 10);
+    } else {
+      var unitUs = hasMinute ? 60000000 : 3600000000;
+      var extra = Math.floor(
+        parseInt(frac.slice(0, 9), 10) * unitUs /
+        Math.pow(10, Math.min(frac.length, 9)));
+      if (hasMinute) { s = Math.floor(extra / 1000000); us = extra % 1000000; }
+      else {
+        mi = Math.floor(extra / 60000000);
+        var rem = extra % 60000000;
+        s = Math.floor(rem / 1000000); us = rem % 1000000;
+      }
+    }
+  }
+  var tz = m[7];
+  var offsetUs = 0;
+  if (tz !== "") {
+    var tm = /^([+-])(\d{2})(?::(\d{2})(?::(\d{2})(?:[.,](\d+))?)?|(\d{2})(\d{2})?)?$/
+      .exec(tz);
+    if (!tm) return null;
+    var oh = parseInt(tm[2], 10);
+    var om = tm[3] !== undefined ? parseInt(tm[3], 10)
+           : (tm[6] !== undefined ? parseInt(tm[6], 10) : 0);
+    var os = tm[4] !== undefined ? parseInt(tm[4], 10)
+           : (tm[7] !== undefined ? parseInt(tm[7], 10) : 0);
+    var ous = tm[5] !== undefined
+      ? parseInt((tm[5] + "000000").slice(0, 6), 10) : 0;
+    var totalUs = ((oh * 3600 + om * 60 + os) * 1000000) + ous;
+    if (totalUs >= 86400000000) return null;
+    offsetUs = tm[1] === "-" ? -totalUs : totalUs;
+  }
+  return [h, mi, s, us, offsetUs];
+}
+
+function parseIsoDatetime(text) {
+  var m = /^(\d{4})-?W(\d{2})-?(\d)([\s\S]*)$/.exec(text);
+  if (m) {
+    var wy = parseInt(m[1], 10), week = parseInt(m[2], 10);
+    var wdow = parseInt(m[3], 10);
+    if (week < 1 || week > 53 || wdow < 1 || wdow > 7)
+      return null;
+    var jan4 = daysFromCivil(wy, 1, 4);
+    var jan4Dow = ((jan4 + 3) % 7 + 7) % 7;
+    var days = jan4 - jan4Dow + (week - 1) * 7 + (wdow - 1);
+    var cal = isoCalendarDays(days);
+    if (cal[0] !== wy || cal[1] !== week) return null;
+    var ymd = civilFromDays(days);
+    return finishIso(ymd[0], ymd[1], ymd[2], m[4]);
+  }
+  m = /^(\d{4})(?:-(\d{2})-(\d{2})|(\d{2})(\d{2}))([\s\S]*)$/
+    .exec(text);
+  if (!m) return null;
+  var y = parseInt(m[1], 10);
+  var mo = parseInt(m[2] !== undefined ? m[2] : m[4], 10);
+  var d = parseInt(m[3] !== undefined ? m[3] : m[5], 10);
+  return finishIso(y, mo, d, m[6]);
+}
+function finishIso(y, mo, d, rest) {
+  if (rest === "") return makeDateTime(y, mo, d, 0, 0, 0, 0, 0);
+  // Python fromisoformat accepts any single separator
+  // character between the date and the time.
+  var time = parseIsoTime(rest.slice(1));
+  if (time === null) return null;
+  return makeDateTime(y, mo, d, time[0], time[1], time[2],
+                      time[3], time[4]);
+}
+
+function strptimePattern(fmt) {
+  var pattern = "^", fields = [];
+  for (var i = 0; i < fmt.length; i++) {
+    var ch = fmt[i];
+    if (ch === "%" && i + 1 < fmt.length) {
+      var code = fmt[++i];
+      fields.push(code);
+      if (code === "Y") pattern += "(\\d{4})";
+      else if (code === "y") pattern += "(\\d{1,2})";
+      else if (code === "b") pattern += "(" + MONTHS_SHORT.join("|") + ")";
+      else if (code === "B") pattern += "(" + MONTHS_LONG.join("|") + ")";
+      else if (code === "p") pattern += "(am|pm)";
+      else pattern += "(\\d{1,2})";
+    } else if (ch === " ") {
+      pattern += "[" + PY_WS_CLASS + "]+";
+    } else {
+      pattern += ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+  }
+  return [new RegExp(pattern + "$", "i"), fields];
+}
+var STRPTIME_PATTERNS = TIMESTAMP_FORMATS.map(strptimePattern);
+
+function tryStrptime(text) {
+  for (var i = 0; i < STRPTIME_PATTERNS.length; i++) {
+    var m = STRPTIME_PATTERNS[i][0].exec(text);
+    if (!m) continue;
+    var fields = STRPTIME_PATTERNS[i][1];
+    var y = 1900, mo = 1, d = 1, h = 0, mi = 0, s = 0;
+    var hour12 = null, ampm = null, valid = true;
+    for (var j = 0; j < fields.length; j++) {
+      var value = m[j + 1], code = fields[j];
+      if (code === "Y") y = parseInt(value, 10);
+      else if (code === "y") {
+        var yy = parseInt(value, 10);
+        y = yy <= 68 ? 2000 + yy : 1900 + yy;
+      } else if (code === "m") mo = parseInt(value, 10);
+      else if (code === "d") d = parseInt(value, 10);
+      else if (code === "b")
+        mo = MONTHS_SHORT.indexOf(value.toLowerCase()) + 1;
+      else if (code === "B")
+        mo = MONTHS_LONG.indexOf(value.toLowerCase()) + 1;
+      else if (code === "H") h = parseInt(value, 10);
+      else if (code === "I") hour12 = parseInt(value, 10);
+      else if (code === "M") mi = parseInt(value, 10);
+      else if (code === "S") s = parseInt(value, 10);
+      else if (code === "p") ampm = value.toLowerCase();
+    }
+    if (hour12 !== null) {
+      if (hour12 < 1 || hour12 > 12) valid = false;
+      else if (ampm === "pm") h = hour12 === 12 ? 12 : hour12 + 12;
+      else h = hour12 === 12 ? 0 : hour12;
+    }
+    if (!valid) continue;
+    var parsed = makeDateTime(y, mo, d, h, mi, s, 0, 0);
+    if (parsed !== null) return parsed;
+  }
+  return null;
+}
+
+function parseTimestamp(text) {
+  if (text === null || text === undefined) return null;
+  text = pyStrip(text);
+  if (!text) return null;
+  var candidate = pySplitWs(text.replace(/,/g, " ")).join(" ");
+  var isoCandidate = text;
+  if (/[Zz]$/.test(isoCandidate))
+    isoCandidate = isoCandidate.slice(0, -1) + "+00:00";
+  var parsed = parseIsoDatetime(isoCandidate);
+  if (parsed !== null) return parsed;
+  return tryStrptime(candidate);
+}
+
+var DIGIT_BLOCK_STARTS = [
+  0x0030, 0x0660, 0x06F0, 0x07C0, 0x0966, 0x09E6,
+  0x0A66, 0x0AE6, 0x0B66, 0x0BE6, 0x0C66, 0x0CE6,
+  0x0D66, 0x0DE6, 0x0E50, 0x0ED0, 0x0F20, 0x1040,
+  0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80,
+  0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620,
+  0xA8D0, 0xA900, 0xA9D0, 0xA9F0, 0xAA50, 0xABF0,
+  0xFF10, 0x104A0, 0x10D30, 0x11066, 0x110F0,
+  0x11136, 0x111D0, 0x112F0, 0x11450, 0x114D0,
+  0x11650, 0x116C0, 0x11730, 0x118E0, 0x11950,
+  0x11C50, 0x11D50, 0x11DA0, 0x11F50, 0x16A60,
+  0x16AC0, 0x16B50, 0x1D7CE, 0x1D7D8, 0x1D7E2,
+  0x1D7EC, 0x1D7F6, 0x1E140, 0x1E2F0
+];
+function asciiDigits(text) {
+  var out = "";
+  for (const ch of text) {
+    var cp = ch.codePointAt(0), mapped = null;
+    for (var i = 0; i < DIGIT_BLOCK_STARTS.length; i++) {
+      var start = DIGIT_BLOCK_STARTS[i];
+      if (cp >= start && cp <= start + 9) {
+        mapped = String(cp - start);
+        break;
+      }
+    }
+    out += mapped === null ? ch : mapped;
+  }
+  return out;
+}
+function pyFloat(text) {
+  if (text === null || text === undefined) return null;
+  var value = asciiDigits(pyStrip(text));
+  var m = /^([+-]?)(inf(?:inity)?|nan)$/i.exec(value);
+  if (m) {
+    if (/nan/i.test(m[2])) return NaN;
+    return m[1] === "-" ? -Infinity : Infinity;
+  }
+  var digitPart = "\\d(?:_?\\d)*";
+  var pattern = new RegExp(
+    "^[+-]?(?:(?:" + digitPart + ")?\\.(?:" + digitPart +
+    ")|(?:" + digitPart + ")\\.?)(?:[eE][+-]?(?:" +
+    digitPart + "))?$");
+  if (!pattern.test(value)) return null;
+  return Number(value.replace(/_/g, ""));
+}
+
+var VERSION = "1.0.0";
+var DEFAULT_MAX_EXAMPLES = 5;
+var STATUS_TERMINATED_WORDS = [
+  "terminated", "inactive", "former", "separated",
+  "resigned", "retired", "dismissed", "offboarded",
+  "archived", "ended", "left", "deceased"];
+var STATUS_ACTIVE_WORDS = [
+  "active", "employed", "current", "working",
+  "on leave", "leave", "probation", "notice"];
+var NO_PERSON = ["", "none", "-", "n/a", "na",
+                 "unassigned", "no supervisor"];
+var TRUE_WORDS = ["true", "yes", "y", "1", "active",
+                  "checked", "x"];
+var FALSE_WORDS = ["false", "no", "n", "0", "inactive",
+                   "unchecked"];
+var EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+var FIELD_HEADERS = [
+  ["employee_number",
+   ["employee number", "employee id", "employee no",
+    "emp number", "emp id", "emp no",
+    "personnel number", "staff number",
+    "employee code", "id"]],
+  ["name",
+   ["employee name", "full name", "display name",
+    "name", "employee"]],
+  ["first_name", ["first name", "firstname", "given name"]],
+  ["last_name",
+   ["last name", "lastname", "surname", "family name"]],
+  ["work_email",
+   ["work email", "email", "company email",
+    "business email", "work e mail", "e mail",
+    "email address", "work email address"]],
+  ["department", ["department", "dept", "team"]],
+  ["division", ["division", "business unit"]],
+  ["location",
+   ["location", "work location", "office", "site",
+    "office location"]],
+  ["job_title",
+   ["job title", "title", "position", "job", "role"]],
+  ["supervisor",
+   ["supervisor", "supervisor name", "manager",
+    "manager name", "reports to", "reporting manager",
+    "line manager"]],
+  ["supervisor_number",
+   ["supervisor employee number", "supervisor number",
+    "supervisor id", "manager employee number",
+    "manager number", "manager id",
+    "reports to employee number"]],
+  ["hire_date",
+   ["hire date", "date hired", "start date",
+    "employment start date", "original hire date",
+    "hired"]],
+  ["termination_date",
+   ["termination date", "date terminated",
+    "terminated date", "employment end date",
+    "end date", "last day"]],
+  ["status",
+   ["employment status", "employee status", "status"]],
+  ["active_flag", ["active", "is active", "active employee"]]
+];
+var SKIPPED_BY_FIELD = [
+  ["employee_number",
+   "employee number checks (no Employee Number column)"],
+  ["work_email", "work email checks (no Work Email column)"],
+  ["department", "department checks (no Department column)"],
+  ["division",
+   "division spelling checks (no Division column)"],
+  ["location", "location checks (no Location column)"],
+  ["job_title", "job title checks (no Job Title column)"],
+  ["hire_date", "hire date checks (no Hire Date column)"],
+  ["termination_date",
+   "termination date checks (no Termination Date column)"],
+  ["status",
+   "employment status checks (no Employment Status column)"],
+  ["active_flag", "active flag checks (no Active column)"]
+];
+var CLEANUP_ACTIONS = {
+  "duplicate-employee-number":
+    "Give one of the two records a new employee number, then re-run payroll and IT syncs",
+  "duplicate-work-email":
+    "Confirm which record owns the mailbox and correct or merge the other",
+  "blank-employee-number":
+    "Assign an employee number before the next payroll or IT sync",
+  "blank-name": "Fill in the employee name",
+  "partial-name": "Fill in the missing first or last name",
+  "terminated-still-active":
+    "Set the record inactive and confirm access was removed",
+  "active-past-termination":
+    "Mark the employee terminated or clear the termination date if they still work here",
+  "future-termination-terminated":
+    "Reactivate until the termination date, or correct the termination date",
+  "active-future-termination":
+    "Confirm the planned departure and the offboarding checklist",
+  "terminated-missing-termination-date":
+    "Record the termination date",
+  "missing-supervisor":
+    "Assign a supervisor, or confirm this is the top of the org chart",
+  "supervisor-not-found":
+    "Point the supervisor at an employee in the directory or fix the spelling",
+  "ambiguous-supervisor":
+    "Use the supervisor employee number so the match is unambiguous",
+  "self-supervision": "Assign the real supervisor",
+  "reporting-cycle":
+    "Break the cycle by correcting one supervisor in the loop",
+  "terminated-supervisor":
+    "Move the active reports to a current supervisor",
+  "hire-after-termination":
+    "Correct the hire or termination date",
+  "future-hire":
+    "Confirm the start date, or correct the hire date",
+  "missing-hire-date": "Record the hire date",
+  "invalid-date": "Rewrite the date as YYYY-MM-DD",
+  "missing-department": "Assign a department",
+  "missing-job-title": "Assign a job title",
+  "missing-location": "Assign a location",
+  "missing-work-email":
+    "Add the work email or confirm none is issued",
+  "invalid-work-email": "Correct the work email address",
+  "email-domain-differs":
+    "Confirm the mailbox domain, or move the employee to the company domain",
+  "missing-status": "Set the employment status",
+  "unknown-status": "Map the value to Active or Terminated",
+  "active-flag-mismatch":
+    "Make the Active flag agree with the employment status",
+  "status-case-variants":
+    "Pick one spelling of the status value and use it everywhere",
+  "department-near-duplicates":
+    "Merge the department spellings into one",
+  "division-near-duplicates":
+    "Merge the division spellings into one",
+  "location-near-duplicates":
+    "Merge the location spellings into one",
+  "duplicate-row": "Delete the duplicated record",
+  "duplicate-column-name":
+    "Rename one of the duplicated columns in the report",
+  "blank-column-name": "Name the column in the report",
+  "malformed-row":
+    "Fix the row in the source report and export again",
+  "whitespace-value":
+    "Trim the leading or trailing whitespace"
+};
+function sortedStrs(arr) {
+  return arr.slice().sort(cmpPyStr);
+}
+function fmtDay(dt) {
+  return String(dt.y) + "-" + pad2(dt.mo) + "-" + pad2(dt.d);
+}
+function fmtDayTimePy(dt) {
+  return fmtDay(dt) + " " + pad2(dt.h) + ":" + pad2(dt.mi);
+}
+function dateCmp(a, b) {
+  if (a.y !== b.y) return a.y < b.y ? -1 : 1;
+  if (a.mo !== b.mo) return a.mo < b.mo ? -1 : 1;
+  if (a.d !== b.d) return a.d < b.d ? -1 : 1;
+  return 0;
+}
+function normalizeHeader(name) {
+  var cleaned = pyStrip(name).toLowerCase()
+    .replace(/^\ufeff+/, "");
+  cleaned = cleaned.split("#").join(" number ");
+  "_-()/:.?".split("").forEach(function (ch) {
+    cleaned = cleaned.split(ch).join(" ");
+  });
+  return pySplitWs(cleaned).join(" ");
+}
+var ALNUM_RE = /[\p{L}\p{N}]/u;
+function normalizeValue(text) {
+  if (text === null || text === undefined) return "";
+  var lowered = pyStrip(text).toLowerCase(), out = "";
+  for (const ch of lowered) {
+    if (ALNUM_RE.test(ch)) out += ch;
+  }
+  return out;
+}
+function cleanLabel(text) {
+  if (text === null || text === undefined) return "";
+  return pySplitWs(pyStrip(text).toLowerCase()
+    .replace(/-/g, " ").replace(/_/g, " ")).join(" ");
+}
+function classifyStatus(text) {
+  var cleaned = cleanLabel(text);
+  if (!cleaned) return "missing";
+  for (var i = 0; i < STATUS_TERMINATED_WORDS.length; i++) {
+    if (cleaned.indexOf(STATUS_TERMINATED_WORDS[i]) >= 0)
+      return "terminated";
+  }
+  for (var j = 0; j < STATUS_ACTIVE_WORDS.length; j++) {
+    if (cleaned.indexOf(STATUS_ACTIVE_WORDS[j]) >= 0)
+      return "active";
+  }
+  return "unknown";
+}
+function parseActiveFlag(text) {
+  var cleaned = pyStrip(text).toLowerCase();
+  if (TRUE_WORDS.indexOf(cleaned) >= 0) return true;
+  if (FALSE_WORDS.indexOf(cleaned) >= 0) return false;
+  return null;
+}
+function isValidEmail(text) {
+  return EMAIL_RE.test(pyStrip(text));
+}
+function emailDomain(text) {
+  var cleaned = pyStrip(text).toLowerCase();
+  var at = cleaned.lastIndexOf("@");
+  if (at < 0) return "";
+  return cleaned.slice(at + 1);
+}
+function stripDots(s) {
+  return s.replace(/^\.+/, "").replace(/\.+$/, "");
+}
+function nameKeys(text) {
+  var keys = new Set();
+  if (!text) return keys;
+  var cleaned = pySplitWs(pyStrip(text).toLowerCase())
+    .join(" ");
+  if (!cleaned) return keys;
+  keys.add(pySplitWs(cleaned.split(",").join(" ")).join(" "));
+  var comma = cleaned.indexOf(",");
+  if (comma >= 0) {
+    var last = cleaned.slice(0, comma);
+    var rest = cleaned.slice(comma + 1);
+    keys.add(pySplitWs(rest + " " + last).join(" "));
+  }
+  var expanded = new Set();
+  keys.forEach(function (key) {
+    var parts = pySplitWs(key).map(stripDots)
+      .filter(function (part) { return part !== ""; });
+    if (parts.length >= 3) {
+      var short = [parts[0]].concat(
+        parts.slice(1, -1).filter(function (part) {
+          return cpLen(part) > 1;
+        })).concat([parts[parts.length - 1]]);
+      expanded.add(short.join(" "));
+    }
+    expanded.add(parts.join(" "));
+  });
+  return expanded;
+}
+function levenshtein(left, right) {
+  var a = Array.from(left), b = Array.from(right);
+  if (left === right) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  var previous = [];
+  for (var j = 0; j <= b.length; j++) previous.push(j);
+  for (var i = 1; i <= a.length; i++) {
+    var current = [i];
+    for (var k = 1; k <= b.length; k++) {
+      current.push(Math.min(
+        previous[k] + 1,
+        current[k - 1] + 1,
+        previous[k - 1] + (a[i - 1] === b[k - 1] ? 0 : 1)));
+    }
+    previous = current;
+  }
+  return previous[previous.length - 1];
+}
+function nearDuplicate(left, right) {
+  if (left === right) return false;
+  var foldedLeft = normalizeValue(left);
+  var foldedRight = normalizeValue(right);
+  if (!foldedLeft || !foldedRight) return false;
+  if (foldedLeft === foldedRight) return true;
+  var shortest = Math.min(cpLen(foldedLeft),
+                          cpLen(foldedRight));
+  if (shortest < 5) return false;
+  var limit = shortest >= 10 ? 2 : 1;
+  if (Math.abs(cpLen(foldedLeft) - cpLen(foldedRight)) > limit)
+    return false;
+  return levenshtein(foldedLeft, foldedRight) <= limit;
+}
+function supervisorIsMissing(text) {
+  if (text === null || text === undefined) return true;
+  return NO_PERSON.indexOf(pyStrip(text).toLowerCase()) >= 0;
+}
+function defaultOpts() {
+  return { max_examples: DEFAULT_MAX_EXAMPLES,
+           verbose: false };
+}
+function fieldColumns(header) {
+  var normalized = header.map(normalizeHeader);
+  var columns = {};
+  FIELD_HEADERS.forEach(function (entry) {
+    var field = entry[0], spellings = entry[1], indexes = [];
+    spellings.forEach(function (spelling) {
+      normalized.forEach(function (name, index) {
+        if (name === spelling) indexes.push(index);
+      });
+    });
+    if (indexes.length) {
+      indexes = Array.from(new Set(indexes));
+      indexes.sort(function (a, b) { return a - b; });
+      columns[field] = indexes;
+    }
+  });
+  return [columns, normalized];
+}
+function parseCsvText(text) {
+  var rows = parseCsvRows(String(text));
+  var findings = [], records = [];
+  if (!rows.length)
+    throw UsageError("<text> is empty, no header row found");
+  var header = rows[0].map(function (name) {
+    return pyStrip(name).replace(/^\ufeff+/, "");
+  });
+  if (!header.length ||
+      header.every(function (name) { return !name; }))
+    throw UsageError("<text> has no header row, so it does " +
+      "not look like a BambooHR employee export");
+  var columns = fieldColumns(header)[0];
+  var seenHeaders = new Map();
+  header.forEach(function (name, index) {
+    if (!name) {
+      findings.push({ record: "directory",
+        code: "blank-column-name", severity: "warning",
+        message: "column " + (index + 1) +
+          " has a blank name, so imports and scripts " +
+          "cannot address it by name", line: null });
+      return;
+    }
+    var key = normalizeHeader(name);
+    if (seenHeaders.has(key)) {
+      findings.push({ record: "directory",
+        code: "duplicate-column-name", severity: "error",
+        message: "column name " + pyRepr(name) +
+          " appears more than once (columns " +
+          (seenHeaders.get(key) + 1) + " and " + (index + 1) +
+          "), so imports mapping by name will silently " +
+          "pick one", line: null });
+    } else {
+      seenHeaders.set(key, index);
+    }
+  });
+  function cell(row, field) {
+    var indexes = columns[field] || [];
+    for (var k = 0; k < indexes.length; k++) {
+      var value = pyStrip(row[indexes[k]]);
+      if (value) return value;
+    }
+    return "";
+  }
+  rows.slice(1).forEach(function (row, idx) {
+    var lineNumber = idx + 2;
+    if (!row.length) return;
+    if (row.length !== header.length) {
+      findings.push({ record: "row " + lineNumber,
+        code: "malformed-row", severity: "error",
+        message: "row has " + row.length +
+          " fields but the header has " + header.length +
+          ", so the row was skipped", line: lineNumber });
+      return;
+    }
+    var first = cell(row, "first_name");
+    var last = cell(row, "last_name");
+    var name = cell(row, "name");
+    if (!name && (first || last))
+      name = [first, last].filter(function (part) {
+        return part !== "";
+      }).join(" ");
+    var number = cell(row, "employee_number");
+    var record = {
+      label: name || number || "row " + lineNumber,
+      name: name, first_name: first, last_name: last,
+      employee_number: number,
+      work_email: cell(row, "work_email"),
+      department: cell(row, "department"),
+      division: cell(row, "division"),
+      location: cell(row, "location"),
+      job_title: cell(row, "job_title"),
+      supervisor: cell(row, "supervisor"),
+      supervisor_number: cell(row, "supervisor_number"),
+      hire_raw: cell(row, "hire_date"),
+      termination_raw: cell(row, "termination_date"),
+      status: cell(row, "status"),
+      active_raw: cell(row, "active_flag"),
+      headers: header, values: row, line: lineNumber
+    };
+    record.status_class = classifyStatus(record.status);
+    FIELD_HEADERS.forEach(function (entry) {
+      record["has_" + entry[0] + "_column"] =
+        entry[0] in columns;
+    });
+    records.push(record);
+  });
+  return { records: records, findings: findings };
+}
+function resolveSupervisors(records) {
+  var byNumber = new Map(), byEmail = new Map();
+  var byName = new Map();
+  records.forEach(function (record) {
+    var number = pyStrip(record.employee_number).toLowerCase();
+    if (number && !byNumber.has(number))
+      byNumber.set(number, record);
+    var email = pyStrip(record.work_email).toLowerCase();
+    if (email && !byEmail.has(email))
+      byEmail.set(email, record);
+    nameKeys(record.name).forEach(function (key) {
+      if (!byName.has(key)) byName.set(key, []);
+      var list = byName.get(key);
+      if (list.indexOf(record) < 0) list.push(record);
+    });
+  });
+  records.forEach(function (record) {
+    record.supervisor_record = null;
+    record.supervisor_ambiguous = [];
+    var raw = record.supervisor;
+    var number = pyStrip(record.supervisor_number);
+    var given = !!number || !supervisorIsMissing(raw);
+    record.supervisor_given = given;
+    if (!given) return;
+    if (number) {
+      record.supervisor_record =
+        byNumber.get(number.toLowerCase()) || null;
+      return;
+    }
+    var value = pyStrip(raw);
+    var lowered = value.toLowerCase();
+    if (byNumber.has(lowered)) {
+      record.supervisor_record = byNumber.get(lowered);
+      return;
+    }
+    if (byEmail.has(lowered)) {
+      record.supervisor_record = byEmail.get(lowered);
+      return;
+    }
+    var matches = [];
+    nameKeys(value).forEach(function (key) {
+      (byName.get(key) || []).forEach(function (match) {
+        if (matches.indexOf(match) < 0) matches.push(match);
+      });
+    });
+    if (matches.length === 1)
+      record.supervisor_record = matches[0];
+    else if (matches.length > 1)
+      record.supervisor_ambiguous = matches;
+  });
+}
+function findCycles(records) {
+  var cycles = [];
+  var state = new Map();
+  records.forEach(function (start) {
+    if (state.get(start) === 2) return;
+    var path = [], node = start;
+    while (node !== null && (state.get(node) || 0) === 0) {
+      state.set(node, 1);
+      path.push(node);
+      var nxt = node.supervisor_record || null;
+      if (nxt === node) nxt = null;
+      node = nxt;
+    }
+    if (node !== null && state.get(node) === 1 &&
+        path.indexOf(node) >= 0)
+      cycles.push(path.slice(path.indexOf(node)));
+    path.forEach(function (item) { state.set(item, 2); });
+  });
+  return cycles;
+}
+function nearDuplicateGroups(values) {
+  var parent = new Map();
+  values.forEach(function (value) { parent.set(value, value); });
+  function find(value) {
+    while (parent.get(value) !== value) {
+      parent.set(value, parent.get(parent.get(value)));
+      value = parent.get(value);
+    }
+    return value;
+  }
+  values.forEach(function (left, index) {
+    values.slice(index + 1).forEach(function (right) {
+      if (nearDuplicate(left, right))
+        parent.set(find(left), find(right));
+    });
+  });
+  var groups = new Map();
+  values.forEach(function (value) {
+    var root = find(value);
+    if (!groups.has(root)) groups.set(root, []);
+    groups.get(root).push(value);
+  });
+  var out = [];
+  groups.forEach(function (group) {
+    if (group.length > 1) out.push(sortedStrs(group));
+  });
+  return out;
+}
+function audit(records, asOf, opts) {
+  var findings = [];
+  if (!records.length) return findings;
+  var header = records[0].headers;
+  var columns = fieldColumns(header)[0];
+  var skipped = [];
+  SKIPPED_BY_FIELD.forEach(function (entry) {
+    if (!(entry[0] in columns)) skipped.push(entry[1]);
+  });
+  if (!("name" in columns) && !("first_name" in columns) &&
+      !("last_name" in columns))
+    skipped.push("name checks (no Employee Name or First " +
+                 "Name column)");
+  if (!("supervisor" in columns) &&
+      !("supervisor_number" in columns))
+    skipped.push("supervisor checks (no Supervisor or " +
+                 "Reports To column)");
+  records.forEach(function (record) {
+    record.skipped_checks = skipped;
+  });
+  function add(record, code, severity, message) {
+    findings.push({ record: record.label, code: code,
+      severity: severity, message: message,
+      line: record.line });
+  }
+  function addBase(code, severity, message) {
+    findings.push({ record: "directory", code: code,
+      severity: severity, message: message, line: null });
+  }
+  records.forEach(function (record) {
+    record.hire = parseTimestamp(record.hire_raw);
+    record.termination =
+      parseTimestamp(record.termination_raw);
+    record.active_flag = record.active_raw
+      ? parseActiveFlag(record.active_raw) : null;
+    var term = record.termination;
+    record.past_termination =
+      !!(term && dateCmp(term, asOf) < 0);
+    var statusClass = record.status_class;
+    if (statusClass === "terminated") {
+      record.is_terminated = true;
+      record.is_active = false;
+    } else if (statusClass === "active") {
+      record.is_terminated = false;
+      record.is_active = true;
+    } else {
+      record.is_terminated = !!(
+        record.past_termination ||
+        record.active_flag === false);
+      record.is_active = !record.is_terminated;
+    }
+  });
+  resolveSupervisors(records);
+  if (records[0].has_employee_number_column) {
+    var firstNumber = new Map();
+    records.forEach(function (record) {
+      var number = record.employee_number;
+      if (!number) {
+        add(record, "blank-employee-number", "error",
+          "employee has no employee number, the key " +
+          "payroll and IT syncs match on, so this record " +
+          "will be skipped or merged by the next sync");
+        return;
+      }
+      var key = pyStrip(number).toLowerCase();
+      var original = firstNumber.get(key);
+      if (original === undefined) {
+        firstNumber.set(key, record);
+      } else {
+        add(record, "duplicate-employee-number", "error",
+          "employee number " + pyRepr(number) +
+          " duplicates row " + original.line + " (" +
+          original.label + "), so payroll and IT syncs " +
+          "cannot tell the two records apart");
+      }
+    });
+  }
+  if (records[0].has_work_email_column) {
+    var firstEmail = new Map();
+    records.forEach(function (record) {
+      var email = record.work_email;
+      if (!email) return;
+      var key = pyStrip(email).toLowerCase();
+      var original = firstEmail.get(key);
+      if (original === undefined) {
+        firstEmail.set(key, record);
+      } else {
+        add(record, "duplicate-work-email", "error",
+          "work email " + pyRepr(email) +
+          " duplicates row " + original.line + " (" +
+          original.label + "), so mail and account " +
+          "provisioning point at two people");
+      }
+    });
+  }
+  var firstRow = new Map();
+  records.forEach(function (record) {
+    var keyParts = record.values.map(function (value) {
+      return pyStrip(value);
+    });
+    if (keyParts.every(function (value) { return !value; }))
+      return;
+    var key = JSON.stringify(keyParts);
+    var original = firstRow.get(key);
+    if (original === undefined) {
+      firstRow.set(key, record);
+    } else {
+      add(record, "duplicate-row", "error",
+        "row is identical in every column to row " +
+        original.line + ", so the employee was imported " +
+        "or pasted twice");
+    }
+  });
+  var hasSupervisorColumn =
+    records[0].has_supervisor_column ||
+    records[0].has_supervisor_number_column;
+  var missingSupervisor = records.filter(function (record) {
+    return hasSupervisorColumn && record.is_active &&
+      !record.supervisor_given;
+  });
+  var missingSupervisorSet =
+    new Set(missingSupervisor.slice(1));
+  var domainCounts = new Map(), domainTotal = 0;
+  records.forEach(function (record) {
+    if (record.work_email && isValidEmail(record.work_email)) {
+      var domain = emailDomain(record.work_email);
+      domainCounts.set(domain,
+        (domainCounts.get(domain) || 0) + 1);
+      domainTotal++;
+    }
+  });
+  var majorityDomain = "";
+  if (domainCounts.size && domainTotal >= 3) {
+    var topDomain = "", topCount = -1;
+    domainCounts.forEach(function (count, domain) {
+      if (count > topCount) {
+        topDomain = domain;
+        topCount = count;
+      }
+    });
+    if (topCount * 2 > domainTotal) majorityDomain = topDomain;
+  }
+  records.forEach(function (record) {
+    record.majority_email_domain = majorityDomain;
+  });
+  records.forEach(function (record) {
+    var statusClass = record.status_class;
+    var hire = record.hire, term = record.termination;
+    if (record.has_name_column ||
+        record.has_first_name_column ||
+        record.has_last_name_column) {
+      if (!record.name) {
+        add(record, "blank-name", "error",
+          "employee has no name, so the record cannot " +
+          "be told apart in the directory or the org chart");
+      } else if (record.has_first_name_column &&
+                 record.has_last_name_column &&
+                 !!record.first_name !== !!record.last_name) {
+        add(record, "partial-name", "warning",
+          "only one of first and last name is filled " +
+          "in, so sorting and matching by name will " +
+          "misfile this employee");
+      }
+    }
+    if (record.has_status_column) {
+      if (statusClass === "missing") {
+        add(record, "missing-status", "warning",
+          "employee has no employment status, so " +
+          "headcount and access reports guess whether " +
+          "they still work here");
+      } else if (statusClass === "unknown") {
+        add(record, "unknown-status", "warning",
+          "employment status " + pyRepr(record.status) +
+          " reads as neither active nor terminated, so " +
+          "headcount reports will misfile this employee");
+      }
+    }
+    if (statusClass === "terminated" &&
+        record.active_flag === true) {
+      add(record, "terminated-still-active", "error",
+        "employment status " + pyRepr(record.status) +
+        " says terminated but the Active flag is still " +
+        "on, so access and headcount still count this person");
+    } else if (statusClass === "active" &&
+               record.active_flag === false) {
+      add(record, "active-flag-mismatch", "warning",
+        "employment status " + pyRepr(record.status) +
+        " says active but the Active flag is off, so " +
+        "reports disagree about whether this person " +
+        "works here");
+    }
+    if (term !== null) {
+      if (statusClass === "active" &&
+          dateCmp(term, asOf) < 0) {
+        add(record, "active-past-termination", "error",
+          "employee is marked active but the termination " +
+          "date " + fmtDay(term) + " is in the past, so a " +
+          "leaver still counts as current staff");
+      } else if (statusClass === "active" &&
+                 dateCmp(term, asOf) > 0) {
+        add(record, "active-future-termination", "warning",
+          "active employee has a future termination " +
+          "date " + fmtDay(term) + ", so confirm the " +
+          "planned departure and the offboarding checklist");
+      } else if (statusClass === "terminated" &&
+                 dateCmp(term, asOf) > 0) {
+        add(record, "future-termination-terminated", "error",
+          "employee is already marked terminated but the " +
+          "termination date " + fmtDay(term) + " is still " +
+          "in the future, so access was cut before the " +
+          "last day");
+      }
+    } else if (statusClass === "terminated" &&
+               record.has_termination_date_column) {
+      add(record, "terminated-missing-termination-date",
+        "warning",
+        "employee is marked terminated with no " +
+        "termination date, so tenure and leaver reports " +
+        "cannot place the departure");
+    }
+    [["hire", record.hire_raw, hire],
+     ["termination", record.termination_raw, term]
+    ].forEach(function (entry) {
+      if (entry[1] && entry[2] === null) {
+        add(record, "invalid-date", "error",
+          entry[0] + " date " + pyRepr(entry[1]) +
+          " is not a readable date, so date filters and " +
+          "tenure reports will skip this employee");
+      }
+    });
+    if (hire !== null && term !== null &&
+        dateCmp(hire, term) > 0) {
+      add(record, "hire-after-termination", "error",
+        "hire date " + fmtDay(hire) +
+        " is after termination date " + fmtDay(term) +
+        ", so the employment reads backwards");
+    }
+    if (hire !== null && dateCmp(hire, asOf) > 0) {
+      add(record, "future-hire", "error",
+        "hire date " + fmtDay(hire) +
+        " is after the audit date " + fmtDay(asOf) +
+        ", so a future starter is already in the " +
+        "directory as staff");
+    }
+    if (record.is_active && record.has_hire_date_column &&
+        !record.hire_raw) {
+      add(record, "missing-hire-date", "warning",
+        "active employee has no hire date, so tenure, " +
+        "probation, and anniversary reports skip this person");
+    }
+    if (record.is_active) {
+      if (record.has_department_column &&
+          !record.department) {
+        add(record, "missing-department", "warning",
+          "active employee has no department, so " +
+          "department headcount and cost reports miss " +
+          "this person");
+      }
+      if (record.has_job_title_column &&
+          !record.job_title) {
+        add(record, "missing-job-title", "warning",
+          "active employee has no job title, so the org " +
+          "chart and title reports show a blank");
+      }
+      if (record.has_location_column && !record.location) {
+        add(record, "missing-location", "warning",
+          "active employee has no location, so site " +
+          "headcount and office reports miss this person");
+      }
+      if (record.has_work_email_column &&
+          !record.work_email) {
+        add(record, "missing-work-email", "warning",
+          "active employee has no work email, so " +
+          "provisioning and company mail skip this person");
+      }
+    }
+    var email = record.work_email;
+    if (email) {
+      if (!isValidEmail(email)) {
+        add(record, "invalid-work-email", "error",
+          "work email " + pyRepr(email) +
+          " is not a valid email address, so provisioning " +
+          "and company mail will bounce or skip this employee");
+      } else if (majorityDomain && record.is_active &&
+                 emailDomain(email) !== majorityDomain) {
+        add(record, "email-domain-differs", "warning",
+          "work email domain " +
+          pyRepr(emailDomain(email)) +
+          " differs from the company majority domain " +
+          pyRepr(majorityDomain) +
+          ", which usually means a personal mailbox or a " +
+          "mistyped domain");
+      }
+    }
+    if (hasSupervisorColumn) {
+      if (missingSupervisorSet.has(record)) {
+        add(record, "missing-supervisor", "warning",
+          "active employee has no supervisor, and another " +
+          "active employee already reads as the top of the " +
+          "org chart, so this person floats outside it");
+      } else if (record.is_active &&
+                 record.supervisor_given &&
+                 record.supervisor_record === null &&
+                 !record.supervisor_ambiguous.length) {
+        var shown = record.supervisor_number ||
+          record.supervisor;
+        add(record, "supervisor-not-found", "error",
+          "supervisor " + pyRepr(shown) +
+          " matches no employee in this export, so the " +
+          "org chart has a dangling reporting line");
+      } else if (record.is_active &&
+                 record.supervisor_ambiguous.length) {
+        add(record, "ambiguous-supervisor", "warning",
+          "supervisor " + pyRepr(record.supervisor) +
+          " matches " + record.supervisor_ambiguous.length +
+          " employees with that name, so the reporting " +
+          "line cannot be resolved without an employee number");
+      }
+    }
+    var supervisor = record.supervisor_record;
+    if (supervisor === record) {
+      add(record, "self-supervision", "error",
+        "employee is their own supervisor, so approvals " +
+        "route back to the requester");
+    } else if (supervisor !== null && record.is_active &&
+               (supervisor.is_terminated ||
+                supervisor.past_termination)) {
+      add(record, "terminated-supervisor", "error",
+        "supervisor " + supervisor.label +
+        " is terminated but this active employee still " +
+        "reports to them, so approvals and reviews route " +
+        "to a leaver");
+    }
+    var whitespaceColumns = [];
+    record.values.forEach(function (raw, index) {
+      if (raw !== pyStrip(raw) && pyStrip(raw)) {
+        whitespaceColumns.push(header[index] ||
+          "column " + (index + 1));
+      }
+    });
+    if (whitespaceColumns.length) {
+      add(record, "whitespace-value", "warning",
+        "value in " + whitespaceColumns.map(pyRepr)
+          .join(", ") +
+        " has leading or trailing whitespace, so " +
+        "exact-match filters and lookups miss this employee");
+    }
+  });
+  findCycles(records).forEach(function (cycle) {
+    var chain = cycle.map(function (record) {
+      return record.label;
+    }).join(" -> ");
+    var first = cycle[0];
+    findings.push({ record: first.label,
+      code: "reporting-cycle", severity: "error",
+      message: "reporting line loops through " + chain +
+        " and back to " + first.label +
+        ", so the org chart has no top for this branch",
+      line: first.line });
+  });
+  if (records[0].has_status_column) {
+    var byLower = new Map();
+    records.forEach(function (record) {
+      if (record.status) {
+        var key = record.status.toLowerCase();
+        if (!byLower.has(key)) byLower.set(key, new Set());
+        byLower.get(key).add(record.status);
+      }
+    });
+    sortedStrs(Array.from(byLower.keys()))
+      .forEach(function (key) {
+        var variants = sortedStrs(
+          Array.from(byLower.get(key)));
+        if (variants.length > 1) {
+          addBase("status-case-variants", "warning",
+            "employment status holds " +
+            variants.map(pyRepr).join(" and ") +
+            ", values that differ only by case, so grouped " +
+            "headcount splits one status into several");
+        }
+      });
+  }
+  [["department", "department-near-duplicates", "department"],
+   ["division", "division-near-duplicates", "division"],
+   ["location", "location-near-duplicates", "location"]
+  ].forEach(function (entry) {
+    var field = entry[0], code = entry[1], label = entry[2];
+    if (!records[0]["has_" + field + "_column"]) return;
+    var seen = new Set();
+    records.forEach(function (record) {
+      if (record[field]) seen.add(record[field]);
+    });
+    var values = sortedStrs(Array.from(seen));
+    nearDuplicateGroups(values).forEach(function (group) {
+      addBase(code, "warning",
+        label + " holds " + group.map(pyRepr).join(" and ") +
+        ", spellings that read as one " + label +
+        ", so grouped reports split it into several");
+    });
+  });
+  return findings;
+}
+function riskLevel(score) {
+  if (score >= 20) return "HIGH";
+  if (score >= 6) return "MEDIUM";
+  return "LOW";
+}
+function summarize(records, findings) {
+  var errors = findings.filter(function (item) {
+    return item.severity === "error";
+  });
+  var warnings = findings.filter(function (item) {
+    return item.severity === "warning";
+  });
+  var byLine = new Map();
+  findings.forEach(function (item) {
+    if (item.line === null || item.line === undefined) return;
+    if (!byLine.has(item.line)) byLine.set(item.line, [0, 0]);
+    if (item.severity === "error") byLine.get(item.line)[0]++;
+    else byLine.get(item.line)[1]++;
+  });
+  var perRecord = records.map(function (record) {
+    var counts = byLine.get(record.line) || [0, 0];
+    var score = 10 * counts[0] + 3 * counts[1];
+    return { record: record.label,
+      employee_number: record.employee_number,
+      errors: counts[0], warnings: counts[1],
+      score: score, risk: riskLevel(score) };
+  });
+  perRecord.sort(function (a, b) {
+    if (a.score !== b.score) return b.score - a.score;
+    return cmpPyStr(a.record, b.record);
+  });
+  var header = records.length ? records[0].headers : [];
+  function countCode(code) {
+    return findings.filter(function (item) {
+      return item.code === code;
+    }).length;
+  }
+  var skipped = records.length
+    ? (records[0].skipped_checks || []) : [];
+  var majorityDomain = records.length
+    ? (records[0].majority_email_domain || "") : "";
+  var denom = Math.max(records.length, 1);
+  var health = Math.max(0, 100 - Math.floor(
+    (100 * errors.length + 20 * warnings.length) / denom));
+  var byCodeCounts = new Map();
+  findings.forEach(function (item) {
+    byCodeCounts.set(item.code,
+      (byCodeCounts.get(item.code) || 0) + 1);
+  });
+  var byCodeEntries = Array.from(byCodeCounts.entries());
+  byCodeEntries.sort(function (a, b) {
+    if (a[1] !== b[1]) return b[1] - a[1];
+    return cmpPyStr(a[0], b[0]);
+  });
+  return {
+    records: records.length,
+    employees: records.length,
+    columns: header.length,
+    active_employees: records.filter(function (record) {
+      return record.is_active;
+    }).length,
+    terminated_employees: records.filter(function (record) {
+      return record.is_terminated;
+    }).length,
+    findings: findings.length,
+    errors: errors.length,
+    warnings: warnings.length,
+    health_score: health,
+    duplicate_employee_numbers:
+      countCode("duplicate-employee-number"),
+    duplicate_work_emails: countCode("duplicate-work-email"),
+    blank_employee_numbers:
+      countCode("blank-employee-number"),
+    missing_supervisors: countCode("missing-supervisor"),
+    supervisor_not_found: countCode("supervisor-not-found"),
+    reporting_cycles: countCode("reporting-cycle"),
+    self_supervision: countCode("self-supervision"),
+    terminated_supervisors:
+      countCode("terminated-supervisor"),
+    invalid_work_emails: countCode("invalid-work-email"),
+    majority_email_domain: majorityDomain,
+    skipped_checks: skipped,
+    findings_by_code: new Map(byCodeEntries),
+    per_record: perRecord
+  };
+}
+function renderText(summary, findings, opts, asOf) {
+  var lines = [];
+  lines.push("bamboohr-employee-doctor " + VERSION);
+  lines.push("Employees: " + summary.employees +
+             "  Columns: " + summary.columns);
+  lines.push("Audit date: " + fmtDayTimePy(asOf));
+  lines.push("Health score: " + summary.health_score + "/100");
+  lines.push("Errors: " + summary.errors +
+    "  Warnings: " + summary.warnings +
+    "  Active: " + summary.active_employees +
+    "  Terminated: " + summary.terminated_employees);
+  lines.push("Duplicate employee numbers: " +
+    summary.duplicate_employee_numbers +
+    "  Duplicate work emails: " +
+    summary.duplicate_work_emails +
+    "  Blank employee numbers: " +
+    summary.blank_employee_numbers);
+  lines.push("Missing supervisors: " +
+    summary.missing_supervisors +
+    "  Supervisor not found: " +
+    summary.supervisor_not_found +
+    "  Reporting cycles: " + summary.reporting_cycles);
+  lines.push("Self-supervision: " +
+    summary.self_supervision +
+    "  Terminated supervisors: " +
+    summary.terminated_supervisors +
+    "  Invalid work emails: " +
+    summary.invalid_work_emails);
+  lines.push("Majority email domain: " +
+    (summary.majority_email_domain || "none"));
+  if (summary.skipped_checks.length)
+    lines.push("Skipped checks (no matching column): " +
+               summary.skipped_checks.join("; "));
+  lines.push("");
+  lines.push("Per-employee health table (riskiest first):");
+  lines.push(padRightCp("employee", 32) + " " +
+    padRightCp("number", 10) + " " +
+    padLeftCp("errors", 6) + " " +
+    padLeftCp("warnings", 8) + " " +
+    padLeftCp("score", 5) + " " +
+    padRightCp("risk", 6));
+  summary.per_record.forEach(function (entry) {
+    lines.push(padRightCp(cpSlice(entry.record, 32), 32) +
+      " " + padRightCp(cpSlice(entry.employee_number, 10), 10) +
+      " " + padLeftCp(String(entry.errors), 6) +
+      " " + padLeftCp(String(entry.warnings), 8) +
+      " " + padLeftCp(String(entry.score), 5) +
+      " " + padRightCp(entry.risk, 6));
+  });
+  if (findings.length) {
+    lines.push("");
+    lines.push("Findings by code:");
+    summary.findings_by_code.forEach(function (count, code) {
+      lines.push("  " + code + " x" + count);
+    });
+    lines.push("");
+    lines.push("Findings:");
+    var grouped = new Map();
+    findings.forEach(function (item) {
+      var key = item.severity + "\u0000" + item.code;
+      if (!grouped.has(key))
+        grouped.set(key, [item.severity, item.code, []]);
+      grouped.get(key)[2].push(item);
+    });
+    var groups = Array.from(grouped.values());
+    groups.sort(function (a, b) {
+      var rankA = a[0] === "error" ? 0 : 1;
+      var rankB = b[0] === "error" ? 0 : 1;
+      if (rankA !== rankB) return rankA - rankB;
+      if (a[2].length !== b[2].length)
+        return b[2].length - a[2].length;
+      return cmpPyStr(a[1], b[1]);
+    });
+    groups.forEach(function (group) {
+      lines.push("[" + group[0].toUpperCase() + "] " +
+        group[1] + " x" + group[2].length);
+      var shown = opts.verbose
+        ? group[2] : group[2].slice(0, opts.max_examples);
+      shown.forEach(function (item) {
+        lines.push("  " + item.record + ": " + item.message);
+      });
+      if (group[2].length > shown.length)
+        lines.push("  ... and " +
+          (group[2].length - shown.length) +
+          " more (use --verbose)");
+    });
+  } else {
+    lines.push("");
+    lines.push("No findings. This export is clean.");
+  }
+  return lines.join("\n") + "\n";
+}
+function renderJson(summary, findings, asOf) {
+  var report = {
+    tool: "bamboohr-employee-doctor",
+    version: VERSION,
+    as_of: fmtDay(asOf) + "T" + pad2(asOf.h) + ":" +
+      pad2(asOf.mi) + ":" + pad2(asOf.s),
+    summary: summary,
+    findings: findings.map(function (item) {
+      return { record: item.record, code: item.code,
+        severity: item.severity, message: item.message };
+    })
+  };
+  return pyJson(report, 0) + "\n";
+}
+function csvField(value) {
+  var text = String(value);
+  if (/[",\r\n]/.test(text))
+    return '"' + text.replace(/"/g, '""') + '"';
+  return text;
+}
+function renderCsv(findings) {
+  var lines = [["record", "code", "severity", "message"]
+    .map(csvField).join(",")];
+  findings.forEach(function (item) {
+    lines.push([item.record, item.code, item.severity,
+      item.message].map(csvField).join(","));
+  });
+  return lines.join("\n") + "\n";
+}
+function cleanupRows(records, findings) {
+  var byLine = new Map();
+  records.forEach(function (record) {
+    byLine.set(record.line, record);
+  });
+  var ordered = findings.slice();
+  ordered.sort(function (a, b) {
+    var rankA = a.severity === "error" ? 0 : 1;
+    var rankB = b.severity === "error" ? 0 : 1;
+    if (rankA !== rankB) return rankA - rankB;
+    var byCode = cmpPyStr(a.code, b.code);
+    if (byCode) return byCode;
+    return cmpPyStr(a.record, b.record);
+  });
+  return ordered.map(function (item) {
+    var record = byLine.get(item.line);
+    return {
+      employee_number: record ? record.employee_number : "",
+      employee: item.record,
+      code: item.code,
+      severity: item.severity,
+      finding: item.message,
+      suggested_action: CLEANUP_ACTIONS[item.code] ||
+        "Review and correct in BambooHR"
+    };
+  });
+}
+function renderCleanup(records, findings) {
+  var lines = [["employee_number", "employee", "code",
+    "severity", "finding", "suggested_action"]
+    .map(csvField).join(",")];
+  cleanupRows(records, findings).forEach(function (row) {
+    lines.push([row.employee_number, row.employee, row.code,
+      row.severity, row.finding, row.suggested_action]
+      .map(csvField).join(","));
+  });
+  return lines.join("\n") + "\n";
+}
+function parseCsvRows(text) {
+  var rows = [], pos = 0;
+  while (pos < text.length) {
+    var record = parseNextRecord(text, pos);
+    rows.push(record.cells);
+    pos = record.nextPos;
+  }
+  return rows;
+}
+function parseNextRecord(text, pos) {
+  var row = [], field = "", fieldCp = 0;
+  var state = 0, touched = false;
+  function append(ch) {
+    field += ch;
+    var code = ch.charCodeAt(0);
+    if (code < 0xDC00 || code > 0xDFFF) fieldCp++;
+    if (fieldCp > 131072)
+      throw UsageError("<text> is not a readable CSV file: " +
+        "field larger than field limit (131072)");
+  }
+  function endField() { row.push(field); field = ""; fieldCp = 0; }
+  function finish(nextPos) {
+    if (!touched && row.length === 0 && field === "")
+      return { cells: [], nextPos: nextPos };
+    endField();
+    return { cells: row, nextPos: nextPos };
+  }
+  for (var i = pos; i < text.length; i++) {
+    var ch = text[i];
+    if (state === 2) {
+      if (ch === '"') state = 3; else append(ch);
+      continue;
+    }
+    if (state === 3) {
+      if (ch === '"') { append('"'); state = 2; continue; }
+      state = 1;
+    }
+    if (ch === ",") {
+      endField(); state = 0; touched = true; continue;
+    }
+    if (ch === "\r" || ch === "\n") {
+      if (ch === "\r" && i + 1 < text.length &&
+          text[i + 1] === "\n")
+        return finish(i + 2);
+      return finish(i + 1);
+    }
+    if (state === 0 && ch === '"') {
+      state = 2; touched = true; continue;
+    }
+    append(ch); state = 1; touched = true;
+  }
+  return finish(text.length);
+}
+function pickOption(options, names) {
+  for (var i = 0; i < names.length; i++) {
+    if (options[names[i]] !== undefined)
+      return options[names[i]];
+  }
+  return undefined;
+}
+function parsePyInt(value) {
+  var t = asciiDigits(pyStrip(String(value)));
+  if (!/^[+-]?\d(?:_?\d)*$/.test(t)) return null;
+  if (t.replace(/[^0-9]/g, "").length > 4300) return null;
+  return BigInt(t.replace(/_/g, ""));
+}
+function intOption(value, flag, defaultValue) {
+  if (value === undefined || value === null || value === "")
+    return defaultValue;
+  if (typeof value === "number" && Number.isInteger(value))
+    return value;
+  var n = parsePyInt(value);
+  if (n === null) {
+    throw new Error("argument " + flag +
+                    ": invalid int value: " +
+                    pyRepr(String(value)));
+  }
+  return n > 1000000000n ? 1000000000
+    : (n < -1000000000n ? -1000000000 : Number(n));
+}
+function buildRun(inputText, options) {
+  var format = options.format || "text";
+  if (["text", "json", "csv"].indexOf(format) < 0) {
+    throw new Error("argument --format: invalid choice: " +
+      pyRepr(String(format)) +
+      " (choose from 'text', 'json', 'csv')");
+  }
+  if (options.json) format = "json";
+  var failOn = pickOption(options, ["failOn", "fail_on"]);
+  if (failOn !== undefined && failOn !== null &&
+      failOn !== "" &&
+      ["error", "warning", "never"].indexOf(failOn) < 0) {
+    throw new Error("argument --fail-on: invalid choice: " +
+      pyRepr(String(failOn)) +
+      " (choose from 'error', 'warning', 'never')");
+  }
+  var opts = {
+    verbose: !!options.verbose,
+    max_examples: intOption(
+      pickOption(options, ["maxExamples", "max_examples"]),
+      "--max-examples", DEFAULT_MAX_EXAMPLES)
+  };
+  if (opts.max_examples < 0)
+    throw UsageError("--max-examples must be at least 0");
+  var asOfRaw = pickOption(options, ["asOf", "as_of"]);
+  var asOf;
+  if (asOfRaw === undefined || asOfRaw === null ||
+      asOfRaw === "") {
+    var now = new Date();
+    asOf = makeDateTime(now.getUTCFullYear(),
+      now.getUTCMonth() + 1, now.getUTCDate(),
+      now.getUTCHours(), now.getUTCMinutes(),
+      now.getUTCSeconds(),
+      now.getUTCMilliseconds() * 1000, 0);
+  } else {
+    asOf = parseTimestamp(String(asOfRaw));
+    if (asOf === null) {
+      throw UsageError("--as-of " +
+                       pyRepr(String(asOfRaw)) +
+                       " is not a readable date");
+    }
+  }
+  var parsed = parseCsvText(
+    inputText === undefined || inputText === null
+      ? "" : String(inputText));
+  var findings = parsed.findings.concat(
+    audit(parsed.records, asOf, opts));
+  var summary = summarize(parsed.records, findings);
+  return { format: format, records: parsed.records,
+    findings: findings, summary: summary, opts: opts,
+    asOf: asOf };
+}
+// window.runTool(inputText, options): inputText is the
+// BambooHR employee CSV export. Options mirror the CLI
+// flags: format ("text", "json" or "csv"), json, check,
+// strict, failOn, cleanupOut, out, asOf, verbose and
+// maxExamples. Snake case spellings of the option names
+// are accepted too. check, strict and failOn only set
+// the CLI exit code, and cleanupOut and out write files
+// in the CLI, so none of them change the printed report.
+// Fatal errors return a string starting with "ERROR: ".
+window.runTool = function (inputText, options) {
+  options = options || {};
+  try {
+    var run = buildRun(inputText, options);
+    if (run.format === "json")
+      return renderJson(run.summary, run.findings,
+                        run.asOf);
+    if (run.format === "csv")
+      return renderCsv(run.findings);
+    return renderText(run.summary, run.findings,
+                      run.opts, run.asOf);
+  } catch (e) {
+    return "ERROR: " + e.message + "\n";
+  }
+};
+// The --cleanup-out file content, for the download button.
+// The CLI never prints this list, so it stays out of the
+// report above.
+window.cleanupCsv = function (inputText, options) {
+  options = options || {};
+  try {
+    var run = buildRun(inputText, options);
+    return renderCleanup(run.records, run.findings);
+  } catch (e) {
+    return "ERROR: " + e.message + "\n";
+  }
+};
+</script>
+<script>
+var SAMPLE = "Employee #,First Name,Last Name,Work Email,Department,Division,Location,Job Title,Supervisor,Hire Date,Termination Date,Employment Status,Active\n3001,Mira,Sample,mira.sample@example.com,People,Operations,Austin,Chief Executive,,2018-01-08,,Active,Yes\n3002,Jonas,Demo,jonas.demo@example.com,Engineering,Product,Austin,Engineering Manager,Mira Sample,2019-03-04,,active,Yes\n3003,Priya,Example,priya.example@example.com,Enginering,Product,Denver,Software Engineer,Jonas Demo,2020-06-15,,Active,Yes\n3004,Tomas,Fictional,tomas.fictional@example.com,Engineering,Product,Austn,Software Engineer,Jonas Demo,2021-09-01,,Active,Yes\n3002,Lena,Sample,lena.sample@example.com,Sales,Operations,Denver,Sales Manager,Mira Sample,2019-11-11,,Active,Yes\n3006,Omar,Demo,jonas.demo@example.com,Sales,Operations,Austin,Account Executive,Lena Sample,2022-02-14,,Active,Yes\n,Nina,Example,nina.example@example.com,People,Operations,Remote,Recruiter,Mira Sample,2021-04-19,,Active,Yes\n3008,Felix,Fictional,felix.fictional@example.com,Finance,Operations,Austin,Accountant,Mira Sample,2020-10-05,2026-08-31,Terminated,Yes\n3009,Sara,Sample,sara.sample@example.com,Finance,Operations,Denver,Payroll Specialist,Felix Fictional,2023-01-16,,Active,Yes\n3010,Hugo,Demo,hugo.demo@example.com,Engineering,Product,Austin,QA Engineer,Jonas Demo,2023-07-03,2026-10-15,Active,Yes\n3011,Iris,Example,iris.example@example.com,Sales,Operations,Remote,Support Specialist,Lena Sample,2024-05-06,2027-03-31,Terminated,No\n3012,Paul,Fictional,paul.fictional@example.com,Engineering,Product,Denver,Software Engineer,Ghost Manager,2022-08-22,,Active,Yes\n3013,Ruth,Sample,ruth.sample@example.com,People,Operations,Austin,HR Partner,Ruth Sample,2021-01-18,,Active,Yes\n3014,Carl,Demo,carl.demo@example.com,Engineering,Product,Austin,Team Lead,Dana Example,2020-02-03,,Active,Yes\n3015,Dana,Example,dana.example@example.com,Engineering,Product,Denver,Team Lead,Erik Fictional,2020-03-02,,Active,Yes\n3016,Erik,Fictional,erik.fictional@example.com,Engineering,Product,Remote,Team Lead,Carl Demo,2020-04-06,,Active,Yes\n3017,Faye,Sample,faye.sample@example.com,Sales,Operations,Austin,Account Executive,Lena Sample,2025-06-02,2025-05-01,Terminated,No\n3018,Glen,Demo,glen.demo@example.com,Sales,Operations,Denver,Account Executive,Lena Sample,2027-02-01,,Active,Yes\n3019,Hana,Example,hana.example@,People,Operations,Remote,Recruiter,Mira Sample,2022-09-12,,Active,Yes\n3020,Ivan,Fictional,ivan.fictional@example.org,Finance,Operations,Austin,Accountant,Mira Sample,2021-10-04,,Active,Yes\n3021,Jade,Sample,jade.sample@example.com,,Operations,Denver,Sales Representative,Lena Sample,2023-03-13,,Active,Yes\n3022,Kurt,Demo,kurt.demo@example.com,Engineering,Product,Austin,,Jonas Demo,2022-11-07,,Active,Yes\n3023,Lila,Example,lila.example@example.com,People,Operations,,HR Coordinator,Mira Sample,2023-08-14,,Active,Yes\n3024,Milo,Fictional,,Engineering,Product,Denver,Software Engineer,Jonas Demo,2024-01-08,,Active,Yes\n3025,Nora,Sample,nora.sample@example.com,Sales,Operations,Austin,Account Executive,,2022-05-16,,Active,Yes\n3026,Otto,Demo,otto.demo@example.com,Finance,Operations,Denver,Accountant,Mira Sample,,,Active,Yes\n3027,Pia,Example,pia.example@example.com,People,Operations,Remote,Recruiter,Mira Sample,2021-06-21,,,Yes\n3028,Quinn,Fictional,quinn.fictional@example.com,Engineering,Product,Austin,Software Engineer,Jonas Demo,2020-12-07,,Contractor,Yes\n3029,Rosa,Sample,rosa.sample@example.com,Sales,Operations,Denver,Account Executive,Lena Sample,2019-08-19,,Terminated,No\n3030,Sven,Demo,sven.demo@example.com,Engineering,Product,Austin,Software Engineer,Jonas Demo,2021-02-15,2027-01-29,Active,Yes\n3031,Tara,Example,tara.example@example.com,People,Operations,Remote,Recruiter,Mira Sample,not-a-date,,Active,Yes\n3032,Uma,Fictional,uma.fictional@example.com,Finance,Operations,Austin,Accountant,Mira Sample,2022-04-11,,Active,No\n3033,Vera,Sample,vera.sample@example.com,Sales,Operations,Denver,Account Executive,Lena Sample,2023-05-01,,ACTIVE,Yes\n3034,Will,Demo,will.demo@example.com,Engineering,Product,Austin,Software Engineer,\"Sample, Mira\",2023-06-05,,Active,Yes\nBroken Row,Only,Three\n";
+
+var inputEl = document.getElementById("input");
+var outEl = document.getElementById("out");
+var formatEl = document.getElementById("opt-format");
+var asOfEl = document.getElementById("opt-as-of");
+var failOnEl = document.getElementById("opt-fail-on");
+var maxEl = document.getElementById("opt-max");
+var jsonEl = document.getElementById("opt-json");
+var checkEl = document.getElementById("opt-check");
+var strictEl = document.getElementById("opt-strict");
+var verboseEl = document.getElementById("opt-verbose");
+var lastReport = "";
+function loadFile(file) {
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    inputEl.value = String(reader.result || "");
+    runNow();
+  };
+  reader.readAsText(file);
+}
+document.getElementById("file").addEventListener("change", function (ev) {
+  loadFile(ev.target.files && ev.target.files[0]);
+});
+inputEl.addEventListener("dragover", function (ev) {
+  ev.preventDefault();
+});
+inputEl.addEventListener("drop", function (ev) {
+  ev.preventDefault();
+  var files = ev.dataTransfer && ev.dataTransfer.files;
+  if (files && files.length) {
+    loadFile(files[0]);
+  } else if (ev.dataTransfer) {
+    inputEl.value = ev.dataTransfer.getData("text/plain");
+    runNow();
+  }
+});
+function currentOptions() {
+  return {
+    format: formatEl.value,
+    asOf: asOfEl.value === "" ? undefined : asOfEl.value,
+    failOn: failOnEl.value,
+    maxExamples: maxEl.value,
+    json: jsonEl.checked,
+    check: checkEl.checked,
+    strict: strictEl.checked,
+    verbose: verboseEl.checked
+  };
+}
+function runNow() {
+  try {
+    lastReport = window.runTool(inputEl.value, currentOptions());
+    outEl.textContent = lastReport;
+  } catch (e) {
+    lastReport = "ERROR: " + e.message + "\n";
+    outEl.textContent = lastReport;
+  }
+}
+function loadSample() {
+  inputEl.value = SAMPLE;
+  formatEl.value = "text";
+  asOfEl.value = "2026-12-28";
+  failOnEl.value = "error";
+  maxEl.value = "5";
+  jsonEl.checked = false;
+  checkEl.checked = false;
+  strictEl.checked = false;
+  verboseEl.checked = false;
+}
+function downloadText(text, name) {
+  var blob = new Blob([text], { type: "text/plain" });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+document.getElementById("sample").addEventListener("click", function () {
+  loadSample();
+  runNow();
+});
+document.getElementById("run").addEventListener("click", runNow);
+document.getElementById("download").addEventListener("click", function () {
+  var text = lastReport || outEl.textContent;
+  var isJson = jsonEl.checked || formatEl.value === "json";
+  downloadText(text, isJson
+    ? "bamboohr-employee-report.json"
+    : (formatEl.value === "csv" ? "bamboohr-employee-report.csv"
+                                : "bamboohr-employee-report.txt"));
+});
+document.getElementById("download-cleanup").addEventListener("click", function () {
+  var text = window.cleanupCsv(inputEl.value, currentOptions());
+  downloadText(text, "bamboohr-employee-cleanup.csv");
+});
+loadSample();
+runNow();
+</script>
+</body>
+</html>

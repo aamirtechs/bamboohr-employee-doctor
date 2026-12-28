@@ -1,0 +1,36 @@
+Employee #,First Name,Last Name,Work Email,Department,Division,Location,Job Title,Supervisor,Hire Date,Termination Date,Employment Status,Active
+3001,Mira,Sample,mira.sample@example.com,People,Operations,Austin,Chief Executive,,2018-01-08,,Active,Yes
+3002,Jonas,Demo,jonas.demo@example.com,Engineering,Product,Austin,Engineering Manager,Mira Sample,2019-03-04,,active,Yes
+3003,Priya,Example,priya.example@example.com,Enginering,Product,Denver,Software Engineer,Jonas Demo,2020-06-15,,Active,Yes
+3004,Tomas,Fictional,tomas.fictional@example.com,Engineering,Product,Austn,Software Engineer,Jonas Demo,2021-09-01,,Active,Yes
+3002,Lena,Sample,lena.sample@example.com,Sales,Operations,Denver,Sales Manager,Mira Sample,2019-11-11,,Active,Yes
+3006,Omar,Demo,jonas.demo@example.com,Sales,Operations,Austin,Account Executive,Lena Sample,2022-02-14,,Active,Yes
+,Nina,Example,nina.example@example.com,People,Operations,Remote,Recruiter,Mira Sample,2021-04-19,,Active,Yes
+3008,Felix,Fictional,felix.fictional@example.com,Finance,Operations,Austin,Accountant,Mira Sample,2020-10-05,2026-08-31,Terminated,Yes
+3009,Sara,Sample,sara.sample@example.com,Finance,Operations,Denver,Payroll Specialist,Felix Fictional,2023-01-16,,Active,Yes
+3010,Hugo,Demo,hugo.demo@example.com,Engineering,Product,Austin,QA Engineer,Jonas Demo,2023-07-03,2026-10-15,Active,Yes
+3011,Iris,Example,iris.example@example.com,Sales,Operations,Remote,Support Specialist,Lena Sample,2024-05-06,2027-03-31,Terminated,No
+3012,Paul,Fictional,paul.fictional@example.com,Engineering,Product,Denver,Software Engineer,Ghost Manager,2022-08-22,,Active,Yes
+3013,Ruth,Sample,ruth.sample@example.com,People,Operations,Austin,HR Partner,Ruth Sample,2021-01-18,,Active,Yes
+3014,Carl,Demo,carl.demo@example.com,Engineering,Product,Austin,Team Lead,Dana Example,2020-02-03,,Active,Yes
+3015,Dana,Example,dana.example@example.com,Engineering,Product,Denver,Team Lead,Erik Fictional,2020-03-02,,Active,Yes
+3016,Erik,Fictional,erik.fictional@example.com,Engineering,Product,Remote,Team Lead,Carl Demo,2020-04-06,,Active,Yes
+3017,Faye,Sample,faye.sample@example.com,Sales,Operations,Austin,Account Executive,Lena Sample,2025-06-02,2025-05-01,Terminated,No
+3018,Glen,Demo,glen.demo@example.com,Sales,Operations,Denver,Account Executive,Lena Sample,2027-02-01,,Active,Yes
+3019,Hana,Example,hana.example@,People,Operations,Remote,Recruiter,Mira Sample,2022-09-12,,Active,Yes
+3020,Ivan,Fictional,ivan.fictional@example.org,Finance,Operations,Austin,Accountant,Mira Sample,2021-10-04,,Active,Yes
+3021,Jade,Sample,jade.sample@example.com,,Operations,Denver,Sales Representative,Lena Sample,2023-03-13,,Active,Yes
+3022,Kurt,Demo,kurt.demo@example.com,Engineering,Product,Austin,,Jonas Demo,2022-11-07,,Active,Yes
+3023,Lila,Example,lila.example@example.com,People,Operations,,HR Coordinator,Mira Sample,2023-08-14,,Active,Yes
+3024,Milo,Fictional,,Engineering,Product,Denver,Software Engineer,Jonas Demo,2024-01-08,,Active,Yes
+3025,Nora,Sample,nora.sample@example.com,Sales,Operations,Austin,Account Executive,,2022-05-16,,Active,Yes
+3026,Otto,Demo,otto.demo@example.com,Finance,Operations,Denver,Accountant,Mira Sample,,,Active,Yes
+3027,Pia,Example,pia.example@example.com,People,Operations,Remote,Recruiter,Mira Sample,2021-06-21,,,Yes
+3028,Quinn,Fictional,quinn.fictional@example.com,Engineering,Product,Austin,Software Engineer,Jonas Demo,2020-12-07,,Contractor,Yes
+3029,Rosa,Sample,rosa.sample@example.com,Sales,Operations,Denver,Account Executive,Lena Sample,2019-08-19,,Terminated,No
+3030,Sven,Demo,sven.demo@example.com,Engineering,Product,Austin,Software Engineer,Jonas Demo,2021-02-15,2027-01-29,Active,Yes
+3031,Tara,Example,tara.example@example.com,People,Operations,Remote,Recruiter,Mira Sample,not-a-date,,Active,Yes
+3032,Uma,Fictional,uma.fictional@example.com,Finance,Operations,Austin,Accountant,Mira Sample,2022-04-11,,Active,No
+3033,Vera,Sample,vera.sample@example.com,Sales,Operations,Denver,Account Executive,Lena Sample,2023-05-01,,ACTIVE,Yes
+3034,Will,Demo,will.demo@example.com,Engineering,Product,Austin,Software Engineer,"Sample, Mira",2023-06-05,,Active,Yes
+Broken Row,Only,Three

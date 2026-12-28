@@ -1,0 +1,13 @@
+Employee #,First Name,Last Name,Work Email,Department,Division,Location,Job Title,Supervisor,Hire Date,Termination Date,Employment Status,Active
+2001,Mira,Sample,mira.sample@example.com,People,Operations,Austin,Chief Executive,,2018-01-08,,Active,Yes
+2002,Jonas,Demo,jonas.demo@example.com,Engineering,Product,Austin,Engineering Manager,Mira Sample,2019-03-04,,active,Yes
+2003,Priya,Example,priya.example@example.com,Enginering,Product,Denver,Software Engineer,Jonas Demo,2020-06-15,,Active,Yes
+2004,Tomas,Fictional,tomas.fictional@example.com,Engineering,Product,Austn,Software Engineer,Jonas Demo,2021-09-01,,Active,Yes
+2005,Lena,Sample,lena.sample@example.com,,Operations,Denver,Sales Manager,Mira Sample,2019-11-11,,Active,Yes
+2006,Omar,Demo,omar.demo@example.com,Sales,Operations,Austin,,Lena Sample,2022-02-14,,Active,Yes
+2007,Nina,Example,nina.example@example.com,People,Operations,,Recruiter,Mira Sample,2021-04-19,,Active,Yes
+2008,Felix,Fictional,,Finance,Operations,Austin,Accountant,Mira Sample,2020-10-05,,Active,Yes
+2009,Sara,Sample,sara.sample@example.org,Finance,Operations,Denver,Payroll Specialist,Felix Fictional,2023-01-16,,Active,Yes
+2010,Hugo,Demo,hugo.demo@example.com,Engineering,Product,Austin,QA Engineer,,2023-07-03,,Active,Yes
+2011,Iris,Example,iris.example@example.com,Sales,Operations,Remote,Support Specialist,Lena Sample,,2027-02-26,Active,Yes
+2012,Paul,Fictional,paul.fictional@example.com,Engineering,Product,Denver,Software Engineer,Jonas Demo,2022-08-22,,,Yes

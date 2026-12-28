@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bamboohr-employee-doctor"
+version = "1.0.0"
+description = "Offline auditor for a BambooHR employee directory or custom report CSV export: duplicate employee numbers and work emails, terminated employees still marked active, dangling and cyclic reporting lines, terminated supervisors, hire and termination date contradictions, missing department, title, location and work email, and status and department spelling variants"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+
+[project.scripts]
+bamboohr-employee-doctor = "bamboohr_employee_doctor:main_entry"
+
+[tool.setuptools]
+py-modules = ["bamboohr_employee_doctor"]
