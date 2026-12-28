@@ -131,6 +131,7 @@ cat employees.csv | python3 bamboohr_employee_doctor.py -
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `csv_file` | required | BambooHR employee CSV path, or `-` for stdin |
+| `--encoding NAME` | UTF-8 | Text encoding of the CSV, such as `latin-1` or `windows-1252` |
 | `--as-of YYYY-MM-DD` | now | Judge hire and termination dates as of this date |
 | `--format text\|json\|csv` | `text` | Report format; csv is one finding per row |
 | `--json` | off | Shortcut for `--format json` |
@@ -417,7 +418,7 @@ at 0.
 python3 -m unittest discover -s tests
 ```
 
-158 tests, standard library only.
+163 tests, standard library only.
 
 ## License
 

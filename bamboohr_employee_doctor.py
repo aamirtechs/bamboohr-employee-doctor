@@ -594,20 +594,24 @@ def parse_csv_text(text, as_of, opts=None):
     return _parse_reader(reader, "<text>", as_of, opts)
 
 
-def parse_csv(path, as_of, opts=None):
+def parse_csv(path, as_of, opts=None,
+              encoding="utf-8-sig"):
     """Parse a BambooHR employee CSV export.
 
     Returns (records, findings). Rows with the wrong
     number of fields are reported and skipped, never
     a crash. A UTF-8 BOM header is handled. The path
-    "-" reads from stdin.
+    "-" reads from stdin, whose encoding is the one
+    Python chose unless another is named here.
     """
     if path == "-":
+        if encoding != "utf-8-sig":
+            sys.stdin.reconfigure(encoding=encoding)
         reader = csv.reader(sys.stdin)
         return _parse_reader(reader, "stdin", as_of, opts)
     try:
         handle = open(path, newline="",
-                      encoding="utf-8-sig")
+                      encoding=encoding)
     except OSError as exc:
         raise ValueError("cannot read %s: %s" % (path, exc))
     with handle:
@@ -1582,6 +1586,16 @@ def parse_as_of(text):
     return parse_timestamp(text)
 
 
+def text_encoding(name):
+    """Accept the name of a text encoding Python knows."""
+    try:
+        "".encode(name)
+    except (LookupError, ValueError):
+        raise argparse.ArgumentTypeError(
+            "unknown encoding %r" % name)
+    return name
+
+
 def build_parser():
     """Build the command line parser."""
     parser = argparse.ArgumentParser(
@@ -1598,6 +1612,12 @@ def build_parser():
     parser.add_argument("csv_file",
                         help="BambooHR employee CSV to "
                         "audit, or - to read from stdin")
+    parser.add_argument(
+        "--encoding", type=text_encoding,
+        default="utf-8-sig", metavar="NAME",
+        help="text encoding of the CSV, for example "
+        "latin-1 or windows-1252 (default: UTF-8, "
+        "with or without a byte order mark)")
     parser.add_argument(
         "--as-of", default=None,
         help="date to judge hire and termination "
@@ -1660,7 +1680,8 @@ def main(argv=None):
     })
     try:
         records, findings = parse_csv(args.csv_file, as_of,
-                                      opts)
+                                      opts,
+                                      args.encoding)
     except ValueError as exc:
         print("error: %s" % exc, file=sys.stderr)
         return 2
