@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+* `--encoding NAME` reads an export saved in another
+  text encoding, such as `latin-1` or
+  `windows-1252`. UTF-8 stays the default.
+
 ## 1.0.0 - 2026-12-28
 
 Initial release.

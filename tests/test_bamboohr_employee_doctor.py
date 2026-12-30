@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timezone
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -1047,6 +1048,59 @@ class TestCli(unittest.TestCase):
             [path, "--as-of", "2026-12-28", "--verbose"])
         self.assertNotIn("and 2 more", out)
         os.unlink(path)
+
+
+class TestEncoding(unittest.TestCase):
+    TEXT = ("Employee #,Name,Work Email\n"
+            "1,Zo\u00eb Mu\u00f1oz,not-an-email\n")
+
+    def write(self, encoding):
+        handle = tempfile.NamedTemporaryFile(
+            suffix=".csv", delete=False)
+        self.addCleanup(os.unlink, handle.name)
+        with handle:
+            handle.write(self.TEXT.encode(encoding))
+        return handle.name
+
+    def test_named_encoding_keeps_accents(self):
+        for name in ("latin-1", "windows-1252"):
+            code, out, err = run_cli(
+                [self.write(name), "--encoding", name])
+            self.assertEqual((code, err), (1, ""))
+            self.assertIn("Zo\u00eb Mu\u00f1oz", out)
+
+    def test_latin1_without_flag_is_a_clean_error(self):
+        code, out, err = run_cli([self.write("latin-1")])
+        self.assertEqual((code, out), (2, ""))
+        self.assertTrue(err.startswith("error: "))
+        self.assertIn("utf-8", err)
+
+    def test_default_reads_utf8_with_and_without_bom(self):
+        for name in ("utf-8", "utf-8-sig"):
+            _, out, err = run_cli([self.write(name)])
+            self.assertEqual(err, "")
+            self.assertIn("Zo\u00eb Mu\u00f1oz", out)
+
+    def test_unknown_encoding_is_a_usage_error(self):
+        # hex is a codec, but not a text encoding
+        for name in ("no-such-encoding", "hex"):
+            err = io.StringIO()
+            with redirect_stderr(err), \
+                    self.assertRaises(SystemExit) as caught:
+                doctor.main([self.write("utf-8"),
+                             "--encoding", name])
+            self.assertEqual(caught.exception.code, 2)
+            self.assertIn("unknown encoding", err.getvalue())
+
+    def test_stdin_uses_the_named_encoding(self):
+        stdin = io.TextIOWrapper(
+            io.BytesIO(self.TEXT.encode("latin-1")),
+            encoding="utf-8")
+        with mock.patch.object(sys, "stdin", stdin):
+            _, out, err = run_cli(
+                ["-", "--encoding", "latin-1"])
+        self.assertEqual(err, "")
+        self.assertIn("Zo\u00eb Mu\u00f1oz", out)
 
 
 class TestExamples(unittest.TestCase):
